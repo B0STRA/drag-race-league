@@ -189,6 +189,13 @@ textarea{min-height:120px;resize:vertical}
   .slots{gap:4px}
   .tiles{grid-template-columns:1fr 1fr}
 }
+.pcol.locked{opacity:.6}
+.order{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.ochip{font-size:.8rem;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.07);color:var(--muted,#bbb)}
+.ochip b{margin-right:4px}
+.ochip.now{background:var(--accent,#e0457b);color:#fff}
+.ochip.passed{text-decoration:line-through;opacity:.6}
+.clock-actions{display:flex;gap:8px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -582,35 +589,56 @@ function registerHTML() {
   return `
     <div class="card">
       <div class="head-row"><div><h2>Players</h2><p class="sub-t" style="margin:0">${L.players.length} of ${L.playerCount} joined. Add your name to join.</p></div></div>
-      <div class="add-row" style="margin:14px 0">
-        <input id="newPlayer" placeholder="${full ? "The league is full" : "Your name"}" ${full ? "disabled" : ""}>
-        <button class="btn btn-primary" data-act="addPlayer" ${full ? "disabled" : ""}>Join</button>
-      </div>
+      ${joinedHTML(full)}
       ${list}
     </div>
     ${admin}`;
 }
 
+function joinedHTML(full) {
+  const me = L.players.find(p => p.id === myId());
+  if (me) return `<div class="add-row" style="margin:14px 0"><p class="sub-t" style="margin:0">You're in as <b>${esc(me.name)}</b>.</p></div>`;
+  return `<div class="add-row" style="margin:14px 0">
+        <input id="newPlayer" placeholder="${full ? "The league is full" : "Your name"}" ${full ? "disabled" : ""}>
+        <button class="btn btn-primary" data-act="addPlayer" ${full ? "disabled" : ""}>Join</button>
+      </div>`;
+}
+
 function draftHTML() {
   const total = claimedCount();
-  const capacity = Math.min(L.queens.length, L.players.length * L.picks);
   const admin = isAdmin();
-  const banner = total >= capacity
+  const done = !L.queens.some(q => !q.owner) || !!(L.draft && L.draft.complete);
+  const cur = currentPlayerId();
+  const curP = L.players.find(p => p.id === cur);
+  const myTurn = isMyTurn();
+  const order = L.draft ? L.draft.order : [];
+  const strip = `<div class="order">${order.map((pid, i) => {
+      const p = L.players.find(x => x.id === pid);
+      const passed = L.draft.passed.includes(pid);
+      const cls = ["ochip", pid === cur ? "now" : "", passed ? "passed" : ""].join(" ");
+      return `<span class="${cls}"><b>${i + 1}</b> ${esc(p ? p.name : "?")}${passed ? " · passed" : ""}</span>`;
+    }).join("")}</div>`;
+  const banner = done
     ? `<div class="clock done"><div class="grow"><div class="eyebrow">Draft complete</div><div class="who">${admin ? "Ready to start the season?" : "Waiting for the organizer to start the season."}</div></div>
          ${admin ? `<button class="btn btn-primary" data-act="startSeason">Start the season</button>` : ""}</div>`
     : `<div class="clock"><div class="grow">
-         <div class="eyebrow">${total} of ${capacity} drafted · up to ${L.picks} each</div>
-         <div class="who">${selectedQ ? "Now tap a player" : "Drag a queen onto a player"}</div>
-         <div class="muted small">On a phone, tap a queen and then tap a player. You can take fewer than ${L.picks}; unused picks earn +${BONUS_PER_PICK} each.</div></div>
-         ${admin ? `<button class="btn btn-ghost" data-act="startSeason">Lock draft &amp; start season</button>` : ""}</div>`;
+         <div class="eyebrow">${total} of ${L.queens.length} drafted · up to ${L.picks} each · random pick order</div>
+         <div class="who">${myTurn ? (selectedQ ? "Now tap your box" : "Your pick: tap or drag a queen onto your box") : `Waiting for ${esc(curP ? curP.name : "…")}`}</div>
+         ${strip}
+         <div class="muted small">Pass to stop early. Each unused pick earns +${BONUS_PER_PICK} once the season starts.</div></div>
+         <div class="clock-actions">
+           ${myTurn ? `<button class="btn btn-ghost" data-act="pass" data-id="${myId()}">Pass</button>` : ""}
+           ${admin && !myTurn && curP ? `<button class="btn btn-ghost" data-act="pass" data-id="${cur}">Skip ${esc(curP.name)}</button>` : ""}
+           ${admin ? `<button class="btn btn-ghost" data-act="startSeason">Lock &amp; start season</button>` : ""}
+         </div></div>`;
   const cols = L.players.map(p => {
     const mine = L.queens.filter(q => q.owner === p.id);
     const isFull = mine.length >= L.picks;
-    const slots = mine.map(q => `<div class="mini" title="${esc(q.name)}">${qphoto(q)}<span class="mini-name">${esc(q.name)}</span>
-        <button class="mini-x" title="Send back to pool" data-act="unassign" data-id="${q.id}">×</button></div>`).join("");
+    const slots = mine.map(q => `<div class="mini" title="${esc(q.name)}">${qphoto(q)}<span class="mini-name">${esc(q.name)}</span></div>`).join("");
     const ghosts = Array.from({ length: Math.max(0, L.picks - mine.length) }, () => `<div class="mini ghost">+</div>`).join("");
-    const ready = selectedQ && !isFull;
-    return `<div class="pcol ${isFull ? "full" : ""} ${ready ? "ready" : ""}" data-pid="${p.id}" data-act="colTap" data-id="${p.id}">
+    const open = myTurn && p.id === cur && !isFull;
+    const ready = selectedQ && open;
+    return `<div class="pcol ${isFull ? "full" : ""} ${ready ? "ready" : ""} ${open ? "" : "locked"}" data-pid="${p.id}" data-act="colTap" data-id="${p.id}">
       <div class="pcol-head"><div class="avatar">${esc(initials(p.name))}</div>
         <div class="grow"><div class="name">${esc(p.name)}</div><div class="muted small">${mine.length}/${L.picks}${isFull ? " · full" : ""}</div></div></div>
       <div class="slots">${slots}${ghosts}</div></div>`;
@@ -621,13 +649,11 @@ function draftHTML() {
       <span class="ini">${esc(initials(q.name))}</span>${qphoto(q)}${wiki}
       <div class="ov"><div class="tname">${esc(q.name)}</div></div></div>`;
   }).join("");
-  const addForm = L.players.length < L.playerCount
-    ? `<div class="card"><div class="add-row"><input id="newPlayer" placeholder="Add a player"><button class="btn btn-primary" data-act="addPlayer">Join</button></div></div>` : "";
   return `${banner}
     <div class="drop-zone"><div class="pcols">${cols || `<div class="muted">No players yet.</div>`}</div></div>
     <div class="head-row" style="margin-bottom:12px"><h2 style="margin:0">Queen pool</h2><span class="muted small">${L.queens.length - total} left</span></div>
     <div class="tiles">${pool || `<div class="muted small">Everyone is drafted.</div>`}</div>
-    ${addForm}`;
+    `;
 }
 
 function rosterHTML() {
@@ -730,21 +756,76 @@ function rulesHTML() {
 /* ---------- Actions ---------- */
 
 function addPlayer() {
+  if (L.phase !== "register") { toast("The draft has already started."); return; }
+  if (myId() && L.players.some(p => p.id === myId())) { toast("You've already joined on this device."); return; }
   const name = $("#newPlayer").value.trim();
   if (!name) { toast("Type your name first."); return; }
   if (L.players.length >= L.playerCount) { toast("The league is full."); return; }
   if (L.players.some(p => p.name.toLowerCase() === name.toLowerCase())) { toast("That name is taken."); return; }
-  L.players.push({ id: uid(), name });
+  const id = uid();
+  L.players.push({ id, name });
+  localStorage.setItem(meKey(), id);
   commit();
   toast(`${name} joined`);
 }
 
+/* ---------- Draft turns ---------- */
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// The player this device joined as (remembered per league on this device).
+const meKey = () => "drfl:me:" + L.code;
+function myId() { return L ? localStorage.getItem(meKey()) : null; }
+
+function currentPlayerId() {
+  const d = L && L.draft;
+  return d && !d.complete ? d.order[d.turn] : null;
+}
+
+function isMyTurn() {
+  const cur = currentPlayerId();
+  return L.phase === "draft" && !!cur && cur === myId();
+}
+
+// Moves to the next player who can still pick (round-robin in the drawn order).
+function advanceTurn() {
+  const d = L.draft;
+  const n = d.order.length;
+  const poolLeft = L.queens.some(q => !q.owner);
+  for (let i = 1; i <= n; i++) {
+    const idx = (d.turn + i) % n;
+    const pid = d.order[idx];
+    if (poolLeft && !d.passed.includes(pid) && owned(pid) < L.picks) { d.turn = idx; return; }
+  }
+  d.complete = true;
+}
+
 function startDraft() {
+  if (!isAdmin()) return;
   if (L.players.length < L.playerCount) return;
+  L.draft = { order: shuffle(L.players.map(p => p.id)), turn: 0, passed: [], complete: false };
   L.phase = "draft";
   view = "players";
   commit();
-  toast("Draft is open.");
+  toast("Pick order drawn. Draft is open.");
+}
+
+function passTurn(pid) {
+  if (L.phase !== "draft" || currentPlayerId() !== pid) return;
+  if (pid !== myId() && !isAdmin()) return;
+  L.draft.passed.push(pid);
+  advanceTurn();
+  selectedQ = null;
+  commit();
+  const p = L.players.find(x => x.id === pid);
+  toast(`${p ? p.name : "Player"} passed`);
 }
 
 function startSeason() {
@@ -762,21 +843,14 @@ function assignQueen(qid, pid) {
   const q = L.queens.find(x => x.id === qid);
   const p = L.players.find(x => x.id === pid);
   if (!q || !p || q.owner) return;
-  if (owned(pid) >= L.picks) { toast(`${p.name} already has ${L.picks} queens`); return; }
+  if (!isMyTurn() || pid !== myId()) { toast("Not your pick yet. Wait for your turn."); return; }
+  if (owned(pid) >= L.picks) { toast(`You already have ${L.picks} queens`); return; }
   q.owner = pid;
   q.pickNo = claimedCount();
   selectedQ = null;
+  advanceTurn();
   commit();
   toast(`${p.name} drafted ${q.name}`);
-}
-
-function unassignQueen(qid) {
-  if (L.phase !== "draft") return;
-  const q = L.queens.find(x => x.id === qid);
-  if (!q) return;
-  q.owner = null;
-  q.pickNo = null;
-  commit();
 }
 
 function toggleEvent(qid, type) {
@@ -833,16 +907,11 @@ document.addEventListener("click", e => {
     case "addPlayer": addPlayer(); break;
     case "startDraft": startDraft(); break;
     case "startSeason": startSeason(); break;
-    case "selectQ": selectedQ = selectedQ === id ? null : id; render(); break;
+    case "selectQ":
+      if (!isMyTurn()) { toast("Not your pick yet. Wait for your turn."); break; }
+      selectedQ = selectedQ === id ? null : id; render(); break;
     case "colTap": if (selectedQ) assignQueen(selectedQ, id); break;
-    case "unassign": unassignQueen(id); break;
-    case "undoPick": {
-      const taken = L.queens.filter(q => q.owner);
-      if (!taken.length) break;
-      const last = taken.reduce((a, b) => (b.pickNo > a.pickNo ? b : a));
-      last.owner = null; last.pickNo = null;
-      commit(); toast(`Undid ${last.name}`); break;
-    }
+    case "pass": passTurn(id); break;
     case "epPrev": curEp = Math.max(1, curEp - 1); render(); break;
     case "epNext": curEp = curEp + 1; render(); break;
     case "toggleEv": toggleEvent(el.dataset.q, el.dataset.type); break;
@@ -900,6 +969,7 @@ document.addEventListener("keydown", e => {
 document.addEventListener("dragstart", e => {
   const t = e.target.closest && e.target.closest("[data-qid]");
   if (!t || L.phase !== "draft") return;
+  if (!isMyTurn()) { e.preventDefault(); toast("Not your pick yet. Wait for your turn."); return; }
   e.dataTransfer.setData("text/plain", t.dataset.qid);
   e.dataTransfer.effectAllowed = "move";
   t.classList.add("dragging");
@@ -907,7 +977,7 @@ document.addEventListener("dragstart", e => {
 document.addEventListener("dragend", () => document.querySelectorAll(".dragging").forEach(x => x.classList.remove("dragging")));
 document.addEventListener("dragover", e => {
   const col = e.target.closest && e.target.closest(".pcol");
-  if (!col || col.classList.contains("full")) return;
+  if (!col || col.classList.contains("full") || col.classList.contains("locked")) return;
   e.preventDefault();
   col.classList.add("over");
 });
