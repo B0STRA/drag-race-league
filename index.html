@@ -392,6 +392,193 @@ function parseQueens(text) {
   return out;
 }
 
+/* ---------- Import a season from the wiki ---------- */
+
+const WIKI = "https://rupaulsdragrace.fandom.com";
+
+// Plain text from wiki markup (links, refs, templates, tags).
+function wikiPlain(s) {
+  return String(s)
+    .replace(/<ref[^>]*\/>|<ref[\s\S]*?<\/ref>/gi, "")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
+    .replace(/'''?/g, "")
+    .replace(/\{\{[^{}]*\}\}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// The content of a table cell, dropping its attributes ("rowspan=2 |text" -> "text").
+function cellContent(raw) {
+  let depth = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const two = raw.substr(i, 2);
+    if (two === "{{" || two === "[[") { depth++; i++; continue; }
+    if (two === "}}" || two === "]]") { depth--; i++; continue; }
+    if (raw[i] === "|" && depth === 0) return raw.slice(i + 1);
+  }
+  return raw;
+}
+
+// Reads a season page's wikitext and pulls out the cast and each week's results.
+function parseSeasonWiki(text) {
+  const heading = text.match(/==\s*Contestants\s*==/);
+  if (!heading) return { error: "This season has no cast list on the wiki yet." };
+  const start = heading.index;
+  // The cast table is the first table after the heading that has "Ep. N" columns
+  // (older seasons put Queen Mug galleries in tables above it).
+  let table = null, pos = start;
+  for (;;) {
+    const t0 = text.indexOf("{|", pos);
+    const tEnd = t0 < 0 ? -1 : text.indexOf("\n|}", t0);
+    if (t0 < 0 || tEnd < 0) break;
+    const candidate = text.slice(t0, tEnd);
+    if (/^!\s*Ep\.?\s*\d+/im.test(candidate)) { table = candidate; break; }
+    pos = tEnd + 1;
+  }
+  if (!table) return { error: "Couldn't find the cast table on the wiki." };
+  const chunks = table.split(/\n\|-[^\n]*/);
+  const epCount = (table.match(/^!\s*Ep\.?\s*\d+/gim) || []).length;
+  if (!epCount) return { error: "Couldn't find the episode columns in the cast table." };
+
+  const contestants = [], results = [], elims = [], unmapped = new Set();
+  const finals = { winner: null, runner: null };
+  const CODES = { WIN: "win", HIGH: "high", LOW: "low", BTM: "bottom", MINI: "mini" };
+
+  chunks.slice(1).forEach(chunk => {
+    const first = chunk.split("\n").find(l => l.trim());
+    if (!first || first.startsWith("!")) return; // header rows
+
+    // Split the row into cells: each line starting with "|" opens a cell.
+    const raw = [];
+    chunk.split("\n").forEach(line => {
+      if (line.startsWith("|")) { if (!line.startsWith("|}")) raw.push(line.slice(1)); }
+      else if (raw.length) raw[raw.length - 1] += "\n" + line;
+    });
+    const cells = raw.map(cellContent);
+    // Rows are ragged: eliminated queens have fewer trailing cells, so the weekly cells
+    // start at the first status template and run left to right.
+    const epStart = cells.findIndex(c => {
+      const m = c.trim().match(/^\{\{([^{}|]+)/);
+      return !!m && !/^(wp|Ref|PremiereGroup|BL|Color box)$/i.test(m[1].trim());
+    });
+    if (epStart < 1) return;
+    const lead = cells.slice(0, epStart);
+    const epCells = Array.from({ length: epCount }, (_, i) => cells[epStart + i] || "");
+
+    // Name: the name template, else a wiki link, else plain text.
+    let name = "";
+    for (const c of lead) {
+      const m = c.match(/\{\{PremiereGroup\|([^{}]*)\}\}/);
+      if (m) { name = wikiPlain(m[1].split("|")[3] || ""); break; }
+    }
+    if (!name) {
+      for (const c of lead) {
+        const m = c.match(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/);
+        if (m && !/^File:/i.test(m[1])) { name = wikiPlain(m[2] || m[1]); break; }
+      }
+    }
+    if (!name) return;
+    contestants.push({ name });
+
+    // Finale placing from the rank column.
+    const rank = lead.map(wikiPlain).find(x => /^\d+(st|nd|rd|th)\b/i.test(x)) || "";
+    if (/^1st\b/i.test(rank)) finals.winner = name;
+    if (/^2nd\b/i.test(rank)) finals.runner = name;
+
+    // Weekly results: each code becomes an event; ELIM marks the week she went home.
+    epCells.forEach((c, i) => {
+      const ep = i + 1;
+      const codes = [...c.matchAll(/\{\{([^{}|]+)[^{}]*\}\}/g)].map(m => m[1].trim().toUpperCase());
+      codes.forEach(code => {
+        if (CODES[code]) results.push({ ep, name, type: CODES[code] });
+        else if (code === "ELIM") elims.push({ ep, name });
+        else if (!["SAFE", "RUN", "DNA", "GUEST", "IN", "IMM", "FINAL ELIM", "SDADHH WIN", "SDADHH R1", "SDADHH R2", "SDADHH R3", "COLOR BOX", "CAPTAIN", "SAVE", "TOP", "TOP2", "TOP 2"].includes(code)) unmapped.add(code);
+      });
+    });
+  });
+
+  return { epCount, contestants, results, elims, finals, unmapped: [...unmapped] };
+}
+
+async function fetchSeasonWikitext(n) {
+  const page = `RuPaul's Drag Race (Season ${n})`;
+  const url = `${WIKI}/api.php?action=parse&prop=wikitext&format=json&origin=*&page=${encodeURIComponent(page)}`;
+  const j = await (await fetch(url)).json();
+  if (j.error) throw new Error("Couldn't find that season on the wiki.");
+  return j.parse.wikitext["*"];
+}
+
+async function fetchSeasonList() {
+  const url = `${WIKI}/api.php?action=query&list=allpages&apprefix=${encodeURIComponent("RuPaul's Drag Race (Season")}&aplimit=100&format=json&origin=*`;
+  const j = await (await fetch(url)).json();
+  return j.query.allpages
+    .map(p => { const m = p.title.match(/^RuPaul's Drag Race \(Season (\d+)\)$/); return m ? Number(m[1]) : null; })
+    .filter(Boolean)
+    .sort((a, b) => b - a);
+}
+
+let seasonList = null;      // season numbers from the wiki, newest first
+let importPending = null;   // parsed season waiting to be applied when the league is created
+
+function seasonOptions() {
+  if (!seasonList) return `<option value="">Loading seasons…</option>`;
+  return `<option value="">Choose a season</option>` + seasonList.map(n => `<option value="${n}">Season ${n}</option>`).join("");
+}
+
+function setImportStatus(msg) {
+  const el = $("#importStatus");
+  if (el) el.textContent = msg;
+}
+
+async function importSeason() {
+  const n = $("#seasonPick").value;
+  if (!n) { toast("Pick a season first."); return; }
+  importPending = null;
+  setImportStatus(`Loading Season ${n} from the wiki…`);
+  try {
+    const parsed = parseSeasonWiki(await fetchSeasonWikitext(n));
+    if (parsed.error) { setImportStatus(parsed.error); return; }
+    $("#lqueens").value = parsed.contestants
+      .map(c => `[${c.name}](${WIKI}/wiki/${encodeURIComponent(c.name.replace(/ /g, "_"))})`).join("\n");
+    $("#lqueens").dispatchEvent(new Event("input", { bubbles: true }));
+    $("#lseason").value = `Season ${n}`;
+    importPending = { season: n, ...parsed };
+    const perWeek = {};
+    parsed.elims.forEach(e => { perWeek[e.ep] = (perWeek[e.ep] || 0) + 1; });
+    const doubles = Object.values(perWeek).filter(v => v > 1).length;
+    setImportStatus(`Season ${n}: ${parsed.contestants.length} contestants, ${parsed.epCount} episodes, ` +
+      `${parsed.elims.length} eliminations and ${parsed.results.length} challenge results. Creating the league fills these in.` +
+      (doubles ? ` ${doubles} week(s) had two eliminations; only the first is kept.` : "") +
+      " Lip sync wins aren't on the wiki's table, so add those by hand.");
+  } catch (e) {
+    setImportStatus("Couldn't reach the wiki. Check your connection, or paste the cast instead.");
+  }
+}
+
+// Copies the imported eliminations, challenge results and finale placings onto a new league.
+function applyImport(league, imp) {
+  const byName = new Map(league.queens.map(q => [q.name.toLowerCase(), q]));
+  const find = name => byName.get(String(name).toLowerCase());
+  imp.elims.forEach(({ ep, name }) => {
+    const q = find(name);
+    if (!q) return;
+    league.info[ep] = league.info[ep] || {};
+    if (!league.info[ep].elim) league.info[ep].elim = q.id;
+  });
+  imp.results.forEach(({ ep, name, type }) => {
+    const q = find(name);
+    if (q) league.events.push({ id: uid(), queen: q.id, type, episode: ep, at: Date.now() });
+  });
+  const last = imp.epCount;
+  league.finales = [last];
+  [["winner", imp.finals.winner], ["runnerup", imp.finals.runner]].forEach(([type, name]) => {
+    const q = name && find(name);
+    if (q) league.events.push({ id: uid(), queen: q.id, type, episode: last, at: Date.now() });
+  });
+}
+
 function qmark(q) {
   return `<div class="qmark"><span>${esc(initials(q.name))}</span>${q.photo ? `<img src="${esc(q.photo)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</div>`;
 }
@@ -427,7 +614,13 @@ function homeHTML() {
           <div class="field"><label>Season</label><input id="lseason" placeholder="Season 19"></div>
           <div class="field small"><label>Players</label><input id="lplayers" type="number" min="2" placeholder="4"></div>
         </div>
-        <label>Contestants (paste the wiki table)</label>
+        <label>Import a season from the wiki</label>
+        <div class="form-row" style="margin-bottom:8px">
+          <div class="field"><select id="seasonPick">${seasonOptions()}</select></div>
+          <div><button class="btn btn-ghost" data-act="importSeason">Import</button></div>
+        </div>
+        <p id="importStatus" class="small muted" style="margin:0 0 14px"></p>
+        <label>Contestants (or paste the wiki table)</label>
         <textarea id="lqueens" placeholder="Paste the cast here"></textarea>
         <p id="qcount" class="small muted" style="margin:8px 0 14px">Paste the cast. Names are picked out automatically.</p>
         <button class="btn btn-primary" data-act="createLeague">Create league</button>
@@ -459,6 +652,8 @@ async function createLeague() {
     queens: names.map(x => ({ id: uid(), name: x.name, url: x.url, photo: x.photo, owner: null, pickNo: null })),
     players: [], events: [], info: {}
   };
+  if (importPending) applyImport(L, importPending);
+  importPending = null;
   rememberAdmin(code);
   setUrl(code);
   view = "players";
@@ -910,6 +1105,7 @@ document.addEventListener("click", e => {
     case "tab": view = el.dataset.tab; render(); break;
     case "addPlayer": addPlayer(); break;
     case "startDraft": startDraft(); break;
+    case "importSeason": importSeason(); break;
     case "startSeason": startSeason(); break;
     case "selectQ":
       if (!isMyTurn()) { toast("Not your pick yet. Wait for your turn."); break; }
@@ -1000,6 +1196,9 @@ document.addEventListener("drop", e => {
 /* ---------- Start ---------- */
 
 async function init() {
+  fetchSeasonList()
+    .then(list => { seasonList = list; const s = $("#seasonPick"); if (s) s.innerHTML = seasonOptions(); })
+    .catch(() => { const s = $("#seasonPick"); if (s) s.innerHTML = `<option value="">Couldn't load seasons</option>`; });
   if (CONFIG.FIREBASE.projectId && window.firebase) {
     firebase.initializeApp(CONFIG.FIREBASE);
     db = firebase.firestore();
