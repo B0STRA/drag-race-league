@@ -442,7 +442,7 @@ function parseSeasonWiki(text) {
   const epCount = (table.match(/^!\s*Ep\.?\s*\d+/gim) || []).length;
   if (!epCount) return { error: "Couldn't find the episode columns in the cast table." };
 
-  const contestants = [], results = [], elims = [], unmapped = new Set();
+  const contestants = [], results = [], elims = [], top2s = [], unmapped = new Set();
   const finals = { winner: null, runner: null };
   const CODES = { WIN: "win", HIGH: "high", LOW: "low", BTM: "bottom", MINI: "mini" };
 
@@ -480,7 +480,8 @@ function parseSeasonWiki(text) {
       }
     }
     if (!name) return;
-    contestants.push({ name });
+    const fileM = lead.join("\n").match(/\[\[File:([^\]|]+)/i);
+    contestants.push({ name, file: fileM ? fileM[1].trim() : null });
 
     // Finale placing from the rank column.
     const rank = lead.map(wikiPlain).find(x => /^\d+(st|nd|rd|th)\b/i.test(x)) || "";
@@ -494,10 +495,46 @@ function parseSeasonWiki(text) {
       codes.forEach(code => {
         if (CODES[code]) results.push({ ep, name, type: CODES[code] });
         else if (code === "ELIM") elims.push({ ep, name });
-        else if (!["SAFE", "RUN", "DNA", "GUEST", "IN", "IMM", "FINAL ELIM", "SDADHH WIN", "SDADHH R1", "SDADHH R2", "SDADHH R3", "COLOR BOX", "CAPTAIN", "SAVE", "TOP", "TOP2", "TOP 2"].includes(code)) unmapped.add(code);
+        else if (code === "TOP2" || code === "TOP 2") top2s.push({ ep, name });
+        else if (!["SAFE", "RUN", "DNA", "GUEST", "IN", "IMM", "FINAL ELIM", "SDADHH WIN", "SDADHH R1", "SDADHH R2", "SDADHH R3", "COLOR BOX", "CAPTAIN", "SAVE", "TOP"].includes(code)) unmapped.add(code);
       });
     });
   });
+
+  // Lip sync. On the wiki, BTM marks a bottom-two queen who survived and ELIM marks the one sent home.
+  //  - One BTM and one ELIM: the survivor won the lip sync (+5); the eliminated queen lost it (bottom -4).
+  //  - Two BTM, no ELIM (double shantay): no winner, so no points either way.
+  //  - Two ELIM, no BTM (double sashay): both lost the lip sync (bottom -4 each).
+  //  - Top-two lip sync: the queen sent home lost it, so the other one won (+5).
+  const at = (list, ep) => list.filter(x => x.ep === ep).map(x => x.name);
+  const eps = [...new Set([...results, ...elims, ...top2s].map(x => x.ep))];
+  const drop = new Set();   // indexes in results to remove
+  const extra = [];         // new results to add
+  eps.forEach(ep => {
+    const btmIdx = results.map((r, i) => (r.ep === ep && r.type === "bottom" ? i : -1)).filter(i => i >= 0);
+    const btm = btmIdx.map(i => results[i].name);
+    const out = at(elims, ep);
+    const top = at(top2s, ep);
+    if (top.length === 2) {
+      const lost = top.filter(n => out.includes(n));
+      if (lost.length === 1) extra.push({ ep, name: top.find(n => !lost.includes(n)), type: "lipsync" });
+      return;
+    }
+    if (btm.length === 1 && out.length === 1 && !btm.includes(out[0])) {
+      drop.add(btmIdx[0]);
+      extra.push({ ep, name: btm[0], type: "lipsync" });
+      extra.push({ ep, name: out[0], type: "bottom" });
+    } else if (btm.length === 2 && out.length === 0) {
+      btmIdx.forEach(i => drop.add(i));
+    } else if (btm.length === 0 && out.length === 2) {
+      out.forEach(n => extra.push({ ep, name: n, type: "bottom" }));
+    } else if (btm.length === 1 && out.length === 0) {
+      drop.add(btmIdx[0]); // no elimination to explain it; leave it unscored
+    }
+  });
+  const kept = results.filter((_, i) => !drop.has(i));
+  results.length = 0;
+  results.push(...kept, ...extra);
 
   return { epCount, contestants, results, elims, finals, unmapped: [...unmapped] };
 }
@@ -508,6 +545,22 @@ async function fetchSeasonWikitext(n) {
   const j = await (await fetch(url)).json();
   if (j.error) throw new Error("Couldn't find that season on the wiki.");
   return j.parse.wikitext["*"];
+}
+
+// Thumbnail URLs for the cast photos, keyed by file name.
+async function fetchPhotoUrls(files) {
+  const out = {};
+  const titles = [...new Set(files.filter(Boolean))].map(f => "File:" + f);
+  for (let i = 0; i < titles.length; i += 45) {
+    const url = `${WIKI}/api.php?action=query&titles=${encodeURIComponent(titles.slice(i, i + 45).join("|"))}` +
+      `&prop=imageinfo&iiprop=url&iiurlwidth=300&format=json&origin=*`;
+    const j = await (await fetch(url)).json();
+    Object.values((j.query && j.query.pages) || {}).forEach(p => {
+      const info = p.imageinfo && p.imageinfo[0];
+      if (info) out[p.title.replace(/^File:/, "")] = info.thumburl || info.url;
+    });
+  }
+  return out;
 }
 
 async function fetchSeasonList() {
@@ -544,14 +597,17 @@ async function importSeason() {
       .map(c => `[${c.name}](${WIKI}/wiki/${encodeURIComponent(c.name.replace(/ /g, "_"))})`).join("\n");
     $("#lqueens").dispatchEvent(new Event("input", { bubbles: true }));
     $("#lseason").value = `Season ${n}`;
-    importPending = { season: n, ...parsed };
+    const urls = await fetchPhotoUrls(parsed.contestants.map(c => c.file));
+    const photos = {};
+    parsed.contestants.forEach(c => { if (c.file && urls[c.file]) photos[c.name] = urls[c.file]; });
+    importPending = { season: n, ...parsed, photos };
     const perWeek = {};
     parsed.elims.forEach(e => { perWeek[e.ep] = (perWeek[e.ep] || 0) + 1; });
     const doubles = Object.values(perWeek).filter(v => v > 1).length;
     setImportStatus(`Season ${n}: ${parsed.contestants.length} contestants, ${parsed.epCount} episodes, ` +
-      `${parsed.elims.length} eliminations and ${parsed.results.length} challenge results. Creating the league fills these in.` +
-      (doubles ? ` ${doubles} week(s) had two eliminations; only the first is kept.` : "") +
-      " Lip sync wins aren't on the wiki's table, so add those by hand.");
+      `${parsed.elims.length} eliminations, ${parsed.results.length} challenge results and ${Object.keys(photos).length} photos. ` +
+      "Creating the league fills these in." +
+      (doubles ? ` ${doubles} week(s) had two eliminations; only the first is kept.` : ""));
   } catch (e) {
     setImportStatus("Couldn't reach the wiki. Check your connection, or paste the cast instead.");
   }
@@ -561,6 +617,10 @@ async function importSeason() {
 function applyImport(league, imp) {
   const byName = new Map(league.queens.map(q => [q.name.toLowerCase(), q]));
   const find = name => byName.get(String(name).toLowerCase());
+  Object.entries(imp.photos || {}).forEach(([name, url]) => {
+    const q = find(name);
+    if (q) q.photo = url;
+  });
   imp.elims.forEach(({ ep, name }) => {
     const q = find(name);
     if (!q) return;
@@ -580,10 +640,10 @@ function applyImport(league, imp) {
 }
 
 function qmark(q) {
-  return `<div class="qmark"><span>${esc(initials(q.name))}</span>${q.photo ? `<img src="${esc(q.photo)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</div>`;
+  return `<div class="qmark"><span>${esc(initials(q.name))}</span>${q.photo ? `<img src="${esc(q.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</div>`;
 }
 function qphoto(q) {
-  return q.photo ? `<img src="${esc(q.photo)}" alt="" loading="lazy" onerror="this.remove()">` : "";
+  return q.photo ? `<img src="${esc(q.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
 }
 
 function emptyState(title, text, action = "") {
