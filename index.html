@@ -437,10 +437,21 @@ function parseSeasonWiki(text) {
     if (/^!\s*Ep\.?\s*\d+/im.test(candidate)) { table = candidate; break; }
     pos = tEnd + 1;
   }
+  // Before the episode grid is filled in, the cast table has only name, photo, age and location.
+  if (!table) {
+    let pos = start;
+    for (;;) {
+      const t0 = text.indexOf("{|", pos);
+      const tEnd = t0 < 0 ? -1 : text.indexOf("\n|}", t0);
+      if (t0 < 0 || tEnd < 0) break;
+      const candidate = text.slice(t0, tEnd);
+      if (/^!.*Contestant/im.test(candidate)) { table = candidate; break; }
+      pos = tEnd + 1;
+    }
+  }
   if (!table) return { error: "Couldn't find the cast table on the wiki." };
   const chunks = table.split(/\n\|-[^\n]*/);
   const epCount = (table.match(/^!\s*Ep\.?\s*\d+/gim) || []).length;
-  if (!epCount) return { error: "Couldn't find the episode columns in the cast table." };
 
   const contestants = [], results = [], tableElims = [], unmapped = new Set();
   const finals = { winner: null, runner: null };
@@ -459,7 +470,7 @@ function parseSeasonWiki(text) {
     const cells = raw.map(cellContent);
     // Rows are ragged: eliminated queens have fewer trailing cells, so the weekly cells
     // start at the first status template and run left to right.
-    const epStart = cells.findIndex(c => {
+    const epStart = epCount === 0 ? cells.length : cells.findIndex(c => {
       const m = c.trim().match(/^\{\{([^{}|]+)/);
       return !!m && !/^(wp|Ref|PremiereGroup|BL|Color box)$/i.test(m[1].trim());
     });
@@ -628,6 +639,11 @@ async function importSeason() {
     const perWeek = {};
     parsed.elims.forEach(e => { perWeek[e.ep] = (perWeek[e.ep] || 0) + 1; });
     const doubles = Object.values(perWeek).filter(v => v > 1).length;
+    if (!parsed.epCount) {
+      setImportStatus(`Season ${n}: ${parsed.contestants.length} contestants and ${Object.keys(photos).length} photos. ` +
+        "The wiki has no episode results yet, so only the cast comes in.");
+      return;
+    }
     setImportStatus(`Season ${n}: ${parsed.contestants.length} contestants, ${parsed.epCount} episodes, ` +
       `${parsed.elims.length} eliminations, ${parsed.results.length} challenge results and ${Object.keys(photos).length} photos. ` +
       "Creating the league fills these in." +
@@ -670,7 +686,7 @@ function applyImport(league, imp) {
     if (q) league.events.push({ id: uid(), queen: q.id, type, episode: ep, at: Date.now() });
   });
   const last = imp.epCount;
-  league.finales = [last];
+  league.finales = last ? [last] : [];
   [["winner", imp.finals.winner], ["runnerup", imp.finals.runner]].forEach(([type, name]) => {
     const q = name && find(name);
     if (q) league.events.push({ id: uid(), queen: q.id, type, episode: last, at: Date.now() });
