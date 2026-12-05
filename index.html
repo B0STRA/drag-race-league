@@ -442,7 +442,7 @@ function parseSeasonWiki(text) {
   const epCount = (table.match(/^!\s*Ep\.?\s*\d+/gim) || []).length;
   if (!epCount) return { error: "Couldn't find the episode columns in the cast table." };
 
-  const contestants = [], results = [], elims = [], top2s = [], unmapped = new Set();
+  const contestants = [], results = [], tableElims = [], unmapped = new Set();
   const finals = { winner: null, runner: null };
   const CODES = { WIN: "win", HIGH: "high", LOW: "low", BTM: "bottom", MINI: "mini" };
 
@@ -493,50 +493,74 @@ function parseSeasonWiki(text) {
       const ep = i + 1;
       const codes = [...c.matchAll(/\{\{([^{}|]+)[^{}]*\}\}/g)].map(m => m[1].trim().toUpperCase());
       codes.forEach(code => {
-        if (CODES[code]) results.push({ ep, name, type: CODES[code] });
-        else if (code === "ELIM") elims.push({ ep, name });
-        else if (code === "TOP2" || code === "TOP 2") top2s.push({ ep, name });
-        else if (!["SAFE", "RUN", "DNA", "GUEST", "IN", "IMM", "FINAL ELIM", "SDADHH WIN", "SDADHH R1", "SDADHH R2", "SDADHH R3", "COLOR BOX", "CAPTAIN", "SAVE", "TOP"].includes(code)) unmapped.add(code);
+        if (code === "HIGH" || code === "LOW") results.push({ ep, name, type: CODES[code] });
+        else if (code === "ELIM") tableElims.push({ ep, name });
+        else if (!["SAFE", "RUN", "DNA", "GUEST", "IN", "IMM", "FINAL ELIM", "SDADHH WIN", "SDADHH R1", "SDADHH R2", "SDADHH R3", "COLOR BOX", "CAPTAIN", "SAVE", "TOP", "TOP2", "TOP 2", "WIN", "MINI", "BTM"].includes(code)) unmapped.add(code);
       });
     });
   });
 
-  // Lip sync. On the wiki, BTM marks a bottom-two queen who survived and ELIM marks the one sent home.
-  //  - One BTM and one ELIM: the survivor won the lip sync (+5); the eliminated queen lost it (bottom -4).
-  //  - Two BTM, no ELIM (double shantay): no winner, so no points either way.
-  //  - Two ELIM, no BTM (double sashay): both lost the lip sync (bottom -4 each).
-  //  - Top-two lip sync: the queen sent home lost it, so the other one won (+5).
-  const at = (list, ep) => list.filter(x => x.ep === ep).map(x => x.name);
-  const eps = [...new Set([...results, ...elims, ...top2s].map(x => x.ep))];
-  const drop = new Set();   // indexes in results to remove
-  const extra = [];         // new results to add
-  eps.forEach(ep => {
-    const btmIdx = results.map((r, i) => (r.ep === ep && r.type === "bottom" ? i : -1)).filter(i => i >= 0);
-    const btm = btmIdx.map(i => results[i].name);
-    const out = at(elims, ep);
-    const top = at(top2s, ep);
-    if (top.length === 2) {
-      const lost = top.filter(n => out.includes(n));
-      if (lost.length === 1) extra.push({ ep, name: top.find(n => !lost.includes(n)), type: "lipsync" });
-      return;
-    }
-    if (btm.length === 1 && out.length === 1 && !btm.includes(out[0])) {
-      drop.add(btmIdx[0]);
-      extra.push({ ep, name: btm[0], type: "lipsync" });
-      extra.push({ ep, name: out[0], type: "bottom" });
-    } else if (btm.length === 2 && out.length === 0) {
-      btmIdx.forEach(i => drop.add(i));
-    } else if (btm.length === 0 && out.length === 2) {
-      out.forEach(n => extra.push({ ep, name: n, type: "bottom" }));
-    } else if (btm.length === 1 && out.length === 0) {
-      drop.add(btmIdx[0]); // no elimination to explain it; leave it unscored
-    }
+  // Episode sections list the mini and maxi winners, the top two, the bottom two and who went home.
+  const names = s => String(s || "")
+    .replace(/\(.*?\)/g, "")
+    .split(/\s+&\s+|\s+and\s+|,\s*/)
+    .map(x => wikiPlain(x).replace(/^and\s+/i, "").replace(/\.$/, "").trim())
+    .filter(n => n && !/^(n\/a|none|no one|nobody)$/i.test(n));
+  const sections = [];
+  const heads = [...text.matchAll(/^==+\s*'*\s*Episode (\d+)\s*:[^\n]*$/gim)];
+  heads.forEach((h, i) => {
+    const from = h.index + h[0].length;
+    const to = i + 1 < heads.length ? heads[i + 1].index : text.length;
+    let body = text.slice(from, to);
+    const nextTop = body.search(/\n==[^=]/);
+    if (nextTop >= 0) body = body.slice(0, nextTop);
+    const sec = { ep: Number(h[1]), mini: [], maxi: [], top: [], bottom: [], elim: [] };
+    body.split("\n").forEach(line => {
+      const src = line.replace(/\{\{MaxiChallengeWinner\|[^}]*\|([^|}]+)\}\}/, (m, n) => `Maxi Challenge Winner: ${n}`);
+      const plain = wikiPlain(src);
+      const m = plain.match(/^\*?\s*(Mini Challenge Winners?|Maxi Challenge Winners?|Top (?:Two|2)|Bottom (?:Two|2)|Eliminated)\s*:\s*(.*)$/i);
+      if (!m) return;
+      const key = m[1].toLowerCase(), list = names(m[2]);
+      if (key.startsWith("mini")) sec.mini.push(...list);
+      else if (key.startsWith("maxi")) sec.maxi.push(...list);
+      else if (key.startsWith("top")) sec.top.push(...list);
+      else if (key.startsWith("bottom")) sec.bottom.push(...list);
+      else sec.elim.push(...list);
+    });
+    sections.push(sec);
   });
-  const kept = results.filter((_, i) => !drop.has(i));
-  results.length = 0;
-  results.push(...kept, ...extra);
 
-  return { epCount, contestants, results, elims, finals, unmapped: [...unmapped] };
+  const elims = [];
+  const extra = [];
+  if (sections.length) {
+    sections.forEach(s => {
+      s.mini.forEach(n => results.push({ ep: s.ep, name: n, type: "mini" }));
+      s.maxi.forEach(n => results.push({ ep: s.ep, name: n, type: "win" }));
+      s.elim.forEach(n => elims.push({ ep: s.ep, name: n }));
+      // Lip sync: the queen sent home lost it, so the other one of the pair won (+5).
+      // A bottom-two loser also takes the bottom penalty (-4). Double shantay: no points.
+      // Double sashay (both sent home): both lost, so both take the bottom penalty.
+      if (s.top.length === 2) {
+        const lost = s.top.filter(n => s.elim.includes(n));
+        if (lost.length === 1) extra.push({ ep: s.ep, name: s.top.find(n => !lost.includes(n)), type: "lipsync" });
+      } else if (s.bottom.length === 2) {
+        const lost = s.bottom.filter(n => s.elim.includes(n));
+        if (lost.length === 1) {
+          extra.push({ ep: s.ep, name: s.bottom.find(n => !lost.includes(n)), type: "lipsync" });
+          extra.push({ ep: s.ep, name: lost[0], type: "bottom" });
+        } else if (lost.length === 2) {
+          lost.forEach(n => extra.push({ ep: s.ep, name: n, type: "bottom" }));
+        }
+      }
+    });
+  } else {
+    // No episode sections: fall back to the table's elimination codes only.
+    tableElims.forEach(e => elims.push(e));
+  }
+  results.push(...extra);
+  const totalEps = Math.max(epCount, ...sections.map(s => s.ep));
+
+  return { epCount: totalEps, contestants, results, elims, finals, unmapped: [...unmapped] };
 }
 
 async function fetchSeasonWikitext(n) {
@@ -621,11 +645,25 @@ function applyImport(league, imp) {
     const q = find(name);
     if (q) q.photo = url;
   });
+  // A queen sent home more than once came back in between. The app keeps one exit and one
+  // return per queen, so: the final exit is the elimination, and the return is the week after the first.
+  const byQueen = new Map();
   imp.elims.forEach(({ ep, name }) => {
     const q = find(name);
     if (!q) return;
-    league.info[ep] = league.info[ep] || {};
-    if (!league.info[ep].elim) league.info[ep].elim = q.id;
+    if (!byQueen.has(q.id)) byQueen.set(q.id, { q, eps: [] });
+    byQueen.get(q.id).eps.push(ep);
+  });
+  byQueen.forEach(({ q, eps }) => {
+    eps.sort((a, b) => a - b);
+    const last = eps[eps.length - 1];
+    league.info[last] = league.info[last] || {};
+    if (!league.info[last].elim) league.info[last].elim = q.id;
+    if (eps.length > 1 && eps[0] + 1 < last) {
+      const back = eps[0] + 1;
+      league.info[back] = league.info[back] || {};
+      if (!league.info[back].back) league.info[back].back = q.id;
+    }
   });
   imp.results.forEach(({ ep, name, type }) => {
     const q = find(name);
