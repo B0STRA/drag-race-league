@@ -686,7 +686,11 @@ function episodesHTML() {
   const types = isFinale ? [...MAIN_TYPES, ...FINALE_TYPES] : MAIN_TYPES;
   const stillIn = L.queens.filter(q => active(q, curEp));
   const elimOpts = stillIn.map(q => `<option value="${q.id}" ${info.elim === q.id ? "selected" : ""}>${esc(q.name)}</option>`).join("");
-  const outQs = L.queens.filter(q => elimDates(q).elimEp && !elimDates(q).backEp && elimDates(q).elimEp < curEp);
+  // Queens eliminated before this episode and not yet back (a queen brought back this week stays listed).
+  const outQs = L.queens.filter(q => {
+    const { elimEp, backEp } = elimDates(q);
+    return !!elimEp && elimEp < curEp && (!backEp || backEp >= curEp);
+  });
   const backOpts = outQs.map(q => `<option value="${q.id}" ${info.back === q.id ? "selected" : ""}>${esc(q.name)}</option>`).join("");
 
   const header = `
@@ -706,17 +710,17 @@ function episodesHTML() {
       <p class="sub-t" style="margin:12px 0 0">Tap a result to turn it on. Tap again to undo. Eliminated queens keep earned points but can't earn new ones.</p>
     </div>`;
 
-  const cards = L.queens.map(q => {
+  // Only queens still in the competition this episode get a card.
+  const cards = L.queens.filter(q => active(q, curEp)).map(q => {
     const evs = L.events.filter(e => e.queen === q.id && e.episode === curEp);
     const epPts = evs.reduce((s, e) => s + EVENTS[e.type].pts, 0);
     const owner = L.players.find(p => p.id === q.owner);
-    const inGame = active(q, curEp);
-    const btns = inGame ? types.map(t => {
+    const btns = types.map(t => {
       const on = evs.some(e => e.type === t);
       const cls = ["ev-btn", on ? "on" : "", EVENTS[t].pts < 0 ? "neg" : "", t === "winner" ? "gold" : ""].join(" ");
       return `<button class="${cls}" data-act="toggleEv" data-q="${q.id}" data-type="${t}">${EVENTS[t].short}</button>`;
-    }).join("") : `<span class="muted small">Out of the competition</span>`;
-    return `<div class="ecard ${evs.length ? "hit" : ""} ${inGame ? "" : "out"}">
+    }).join("");
+    return `<div class="ecard ${evs.length ? "hit" : ""}">
       <div class="ecard-top"><div class="grow"><div class="name">${esc(q.name)}</div>
         <div class="muted small">${owner ? esc(owner.name) : "Unclaimed"}</div></div>
         <div class="pts ${ptsClass(epPts)}">${fmt(epPts)}</div></div>
