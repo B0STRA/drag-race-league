@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drag Race Fantasy League</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800;900&display=swap');
+:root{--bg:#0c0513;--surface:#170c25;--surface2:#21133a;--line:rgba(255,255,255,.09);--text:#fbf7ff;--muted:#a998c9;--pink:#ff4fa3;--purple:#8b5cf6;--blue:#38bdf8;--gold:#fcd34d;--good:#5eead4;--bad:#fb7185;--radius:18px;--navh:70px}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:Poppins,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(900px 500px at 0% -10%,rgba(255,79,163,.22),transparent 60%),radial-gradient(800px 480px at 100% 0%,rgba(56,189,248,.16),transparent 60%),var(--bg);color:var(--text);min-height:100vh;line-height:1.4;-webkit-font-smoothing:antialiased}
+.hidden{display:none!important}
+
+/* Hero */
+.hero{position:relative;overflow:hidden;padding:30px 20px 26px;background:linear-gradient(120deg,#ff4fa3 0%,#8b5cf6 55%,#38bdf8 100%)}
+.hero::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,255,255,.07) 0 14px,transparent 14px 28px)}
+.hero-inner{position:relative;max-width:1080px;margin:0 auto;display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.eyebrow{text-transform:uppercase;letter-spacing:.2em;font-size:.72rem;font-weight:800;opacity:.9}
+.hero h1{margin:4px 0 0;font-size:clamp(1.7rem,4.5vw,2.6rem);font-weight:900;letter-spacing:-.02em;line-height:1.05;text-shadow:0 4px 24px rgba(0,0,0,.25)}
+.hero .sub{color:#fff;opacity:.92;font-weight:600;font-size:.95rem;margin:6px 0 0}
+.crown{background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:12px 18px;min-width:180px}
+.crown .lbl{font-size:.7rem;text-transform:uppercase;letter-spacing:.14em;opacity:.85;font-weight:800}
+.crown .who{font-size:1.25rem;font-weight:800;margin-top:2px}
+.crown .big{font-size:2rem;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+
+/* Layout */
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px 80px}
+.tabs{position:sticky;top:0;z-index:5;background:rgba(12,5,19,.9);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line);margin:0 -20px 22px;padding:12px 20px;display:flex;gap:8px;overflow-x:auto}
+.tab{background:var(--surface);color:var(--muted);border:1px solid var(--line);padding:10px 18px;border-radius:999px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+.tab:hover{color:var(--text)}
+.tab.active{background:linear-gradient(135deg,var(--pink),var(--purple));border-color:transparent;color:#fff;box-shadow:0 8px 22px -8px rgba(255,79,163,.8)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:18px}
+.card h2{margin:0 0 4px;font-size:1.15rem;font-weight:800}
+.sub-t{color:var(--muted);font-size:.9rem;margin:0 0 16px}
+.head-row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:760px){.grid2{grid-template-columns:1fr}}
+
+/* Forms */
+label{display:block;font-size:.72rem;font-weight:800;color:var(--muted);margin:0 0 6px;text-transform:uppercase;letter-spacing:.08em}
+input,select,textarea{font:inherit;color:var(--text);background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:14px;padding:11px 14px;width:100%;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--pink);box-shadow:0 0 0 3px rgba(255,79,163,.18)}
+select option{background:#1a0f27;color:var(--text)}
+textarea{min-height:120px;resize:vertical}
+.form-row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.field{flex:1;min-width:160px}
+.field.small{flex:0 0 120px;min-width:0}
+.add-row{display:flex;gap:10px}
+.add-row input{flex:1;min-width:0}
+
+/* Buttons */
+.btn{border:0;border-radius:14px;padding:11px 20px;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap;transition:transform .08s,filter .15s}
+.btn:hover{filter:brightness(1.08)}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.35;cursor:not-allowed;filter:none}
+.btn-primary{background:linear-gradient(135deg,var(--pink),var(--purple));color:#fff;box-shadow:0 10px 24px -12px rgba(255,79,163,.95)}
+.btn-ghost{background:var(--surface2);color:var(--text);border:1px solid var(--line)}
+.btn-danger{background:transparent;color:var(--bad);border:1px solid rgba(251,113,133,.4)}
+.icon-btn{background:transparent;border:0;color:var(--muted);font-size:1.25rem;line-height:1;width:30px;height:30px;border-radius:50%;cursor:pointer;flex:0 0 auto}
+.icon-btn:hover{background:rgba(251,113,133,.16);color:var(--bad)}
+
+/* Atoms */
+.avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:.9rem;background:linear-gradient(135deg,var(--purple),var(--blue));color:#fff;flex:0 0 auto}
+.avatar.lg{width:58px;height:58px;font-size:1.1rem}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:.78rem;font-weight:700;background:var(--surface2);border:1px solid var(--line);white-space:nowrap}
+.chip b{font-weight:900}
+.chip.pos{color:var(--good);border-color:rgba(94,234,212,.35)}
+.chip.neg{color:var(--bad);border-color:rgba(251,113,133,.35)}
+.chip.out{color:var(--muted);text-decoration:line-through}
+.pts{font-variant-numeric:tabular-nums;font-weight:900}
+.pos{color:var(--good)}
+.neg{color:var(--bad)}
+.muted{color:var(--muted)}
+.small{font-size:.8rem}
+.grow{flex:1;min-width:0}
+.name{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.empty{text-align:center;padding:40px 18px;color:var(--muted)}
+.empty b{display:block;color:var(--text);font-size:1.12rem;margin-bottom:6px}
+.empty p{margin:0 0 16px}
+.note{background:rgba(252,211,77,.08);border:1px solid rgba(252,211,77,.3);border-radius:14px;padding:12px 14px;font-size:.88rem;color:#fde68a}
+.code{font-family:ui-monospace,Consolas,monospace;font-weight:900;letter-spacing:.12em;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:10px;padding:4px 10px}
+
+/* Banner */
+.clock{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,rgba(255,79,163,.22),rgba(139,92,246,.22));border:1px solid rgba(255,79,163,.45);border-radius:var(--radius);padding:16px 20px;margin-bottom:16px}
+.clock.done{background:linear-gradient(120deg,rgba(94,234,212,.16),rgba(56,189,248,.12));border-color:rgba(94,234,212,.4)}
+.clock .who{font-size:1.35rem;font-weight:900;line-height:1.15}
+
+/* Board */
+.podium{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:14px;align-items:end;margin-bottom:20px}
+.pod{background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.02));border:1px solid var(--line);border-radius:var(--radius);padding:20px 12px 18px;text-align:center}
+.pod-1{padding-top:34px;border-color:rgba(252,211,77,.55);box-shadow:0 18px 44px -18px rgba(252,211,77,.6);background:linear-gradient(180deg,rgba(252,211,77,.18),rgba(255,255,255,.02))}
+.pod .medal{font-size:1.8rem;line-height:1}
+.pod .avatar{margin:8px auto;width:56px;height:56px}
+.pod .name{text-align:center}
+.pod .score{font-size:2rem;font-weight:900;margin-top:4px;line-height:1}
+.pod .lbl{font-size:.7rem;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);margin-top:4px}
+.rank-row{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+.rank-row:last-child{border-bottom:0}
+.pos-num{width:26px;text-align:center;font-weight:900;color:var(--muted);flex:0 0 auto}
+.rr-top{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.score-big{font-size:1.5rem;font-weight:900;min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:10px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden;margin-top:10px}
+.bar span{display:block;height:100%;background:linear-gradient(90deg,var(--pink),var(--purple),var(--blue));border-radius:99px;animation:grow .9s cubic-bezier(.2,.8,.2,1)}
+@keyframes grow{from{width:0}}
+
+/* Queen photos */
+.qmark{position:relative;overflow:hidden;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-weight:900;font-size:.95rem;background:linear-gradient(135deg,var(--pink),var(--purple));color:#fff;flex:0 0 auto}
+.qmark span{position:relative}
+.qmark img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+
+/* Draft */
+.drop-zone{position:sticky;top:var(--navh);z-index:4;background:var(--bg);margin:0 -20px 18px;padding:10px 20px 14px;box-shadow:0 14px 22px -18px #000;border-bottom:1px solid var(--line)}
+.pcols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(220px,1fr);gap:12px;overflow-x:auto;padding-bottom:4px}
+.pcol{background:var(--surface);border:2px dashed var(--line);border-radius:18px;padding:12px;min-height:140px;transition:border-color .15s,background .15s,transform .15s;cursor:pointer}
+.pcol.ready{border-color:var(--gold);background:rgba(252,211,77,.06)}
+.pcol.over{border-color:var(--pink);background:rgba(255,79,163,.12);transform:scale(1.02)}
+.pcol.full{border-style:solid;border-color:rgba(94,234,212,.35);cursor:default}
+.pcol.static{cursor:default}
+.pcol-head{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.slots{display:flex;gap:6px}
+.mini{position:relative;width:58px;flex:0 0 58px;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:var(--surface2);border:1px solid var(--line)}
+.mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mini-name{position:absolute;left:0;right:0;bottom:0;font-size:.6rem;font-weight:800;padding:16px 4px 4px;background:linear-gradient(transparent,rgba(0,0,0,.92));line-height:1.1;text-align:center}
+.mini-x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.75);color:#fff;cursor:pointer;font-size:1rem;line-height:1;z-index:2}
+.mini-x:hover{background:var(--bad)}
+.mini.ghost{display:grid;place-items:center;border-style:dashed;color:var(--muted);font-size:1.4rem;background:transparent}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tile{position:relative;aspect-ratio:3/4;border-radius:18px;overflow:hidden;background:linear-gradient(160deg,var(--surface2),#0c0513);border:1px solid var(--line);transition:transform .15s,box-shadow .15s,border-color .15s;color:var(--text);cursor:grab}
+.tile .ini{position:absolute;inset:0;display:grid;place-items:center;font-weight:900;font-size:2.2rem;color:rgba(255,255,255,.3)}
+.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%}
+.tile .ov{position:absolute;left:0;right:0;bottom:0;padding:40px 12px 11px;background:linear-gradient(transparent,rgba(0,0,0,.92))}
+.tile .tname{font-weight:800;line-height:1.15;font-size:.95rem}
+.tile .wk{position:absolute;top:8px;right:8px;z-index:2;background:rgba(0,0,0,.65);color:var(--blue);font-size:.7rem;font-weight:800;padding:3px 8px;border-radius:999px;text-decoration:none}
+.tile:hover{transform:translateY(-4px);border-color:var(--pink)}
+.tile.sel{border-color:var(--gold);box-shadow:0 0 0 3px rgba(252,211,77,.4)}
+.tile.dragging{opacity:.4}
+.tile.out{filter:grayscale(1);opacity:.5;cursor:default}
+.tile.out:hover{transform:none;border-color:var(--line)}
+
+/* Episodes */
+.ep-nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.ep-num{font-size:2.4rem;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.round-btn{background:var(--surface2);border:1px solid var(--line);color:var(--text);width:44px;height:44px;border-radius:50%;font-size:1.3rem;cursor:pointer;font-weight:800}
+.round-btn:disabled{opacity:.3;cursor:not-allowed}
+.switch{display:flex;align-items:center;gap:8px;font-weight:700;font-size:.88rem;color:var(--muted);text-transform:none;letter-spacing:0;margin:0;cursor:pointer}
+.switch input{width:18px;height:18px;accent-color:var(--pink);margin:0}
+.ecards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-top:16px}
+.ecard{background:var(--surface2);border:1px solid var(--line);border-radius:18px;padding:16px}
+.ecard.hit{border-color:rgba(94,234,212,.45)}
+.ecard.out{opacity:.5}
+.ecard-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+.ecard-top .pts{font-size:1.5rem;line-height:1}
+.ev-btns{display:flex;flex-wrap:wrap;gap:6px}
+.ev-btn{background:rgba(0,0,0,.3);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:6px 11px;font:inherit;font-size:.78rem;font-weight:800;cursor:pointer}
+.ev-btn:hover{color:var(--text)}
+.ev-btn.on{color:#fff;border-color:transparent;background:linear-gradient(135deg,var(--pink),var(--purple))}
+.ev-btn.on.neg{background:linear-gradient(135deg,#fb7185,#e11d48)}
+.ev-btn.on.gold{background:linear-gradient(135deg,#fcd34d,#f59e0b);color:#2a1800}
+.ev-btn:disabled{opacity:.3;cursor:not-allowed}
+.elim-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:640px){.elim-row{grid-template-columns:1fr}}
+.legend{font-size:.8rem;color:var(--muted);margin-top:10px}
+
+/* Rules */
+.rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.rule{display:flex;justify-content:space-between;align-items:center;padding:13px 16px;border-radius:14px;background:rgba(0,0,0,.25);border:1px solid var(--line);font-size:.92rem;font-weight:600}
+.rule b{font-weight:900}
+
+/* Toast */
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:linear-gradient(135deg,#2a1450,#1b0d33);border:1px solid rgba(255,79,163,.5);color:var(--text);padding:13px 20px;border-radius:16px;box-shadow:0 18px 40px -12px #000;font-weight:700;transition:opacity .4s;z-index:50;max-width:92vw}
+.toast.out{opacity:0}
+
+@media (max-width:760px){
+  :root{--navh:64px}
+  .wrap{padding:0 14px 70px}
+  .tabs{margin:0 -14px 18px;padding:10px 14px}
+  .hero{padding:24px 16px 22px}
+  .crown{min-width:0;width:100%}
+  .card{padding:16px}
+  .podium{gap:8px}
+  .pod .score{font-size:1.5rem}
+  .pod .name{font-size:.85rem}
+  .drop-zone{margin:0 -14px 16px;padding:10px 14px 12px}
+  .pcols{grid-auto-flow:row;grid-template-columns:1fr 1fr;overflow:visible}
+  .pcol{min-height:0;padding:10px}
+  .slots .mini{width:auto;flex:1 1 0;min-width:0}
+  .slots{gap:4px}
+  .tiles{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* ============================================================
+   SETTINGS
+   Paste your Firebase web config here (Project settings → Your
+   apps → Web app). Leave projectId empty to run on this device only.
+   ============================================================ */
+const CONFIG = {
+  FIREBASE: {
+    apiKey: "",
+    authDomain: "",
+    projectId: "",
+    appId: ""
+  }
+};
+
+const BONUS_PER_PICK = 5;
+
+const EVENTS = {
+  win:      { label: "Won main challenge",     short: "Win",       pts: 10 },
+  high:     { label: "High placement",         short: "High",      pts: 4 },
+  mini:     { label: "Won mini challenge",     short: "Mini",      pts: 3 },
+  lipsync:  { label: "Won lip sync",           short: "Lip sync",  pts: 5 },
+  low:      { label: "Low placement",          short: "Low",       pts: -2 },
+  bottom:   { label: "Bottom (lip sync loss)", short: "Bottom",    pts: -4 },
+  runnerup: { label: "Runner-up (finale)",     short: "Runner-up", pts: 15 },
+  winner:   { label: "Season winner (finale)", short: "Winner",    pts: 25 }
+};
+const MAIN_TYPES = ["win", "high", "mini", "lipsync", "low", "bottom"];
+const FINALE_TYPES = ["runnerup", "winner"];
+
+/* ---------- Global state ---------- */
+
+let L = null;              // the league currently open
+let db = null;             // Firestore (null = this-device mode)
+let unsub = null;          // stops the live listener for the open league
+let view = "board";
+let selectedQ = null;
+let curEp = null;
+let lastSaved = "";
+
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 9);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = n => n > 0 ? "+" + n : String(n);
+const ptsClass = n => n > 0 ? "pos" : n < 0 ? "neg" : "";
+const initials = name => String(name).trim().split(/\s+/).map(w => w[0] || "").join("").slice(0, 2).toUpperCase();
+const localMode = () => !db;
+
+function toast(msg) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.classList.add("out"), 1900);
+  setTimeout(() => t.remove(), 2400);
+}
+
+/* ---------- Storage ---------- */
+
+function adminCodes() {
+  try { return JSON.parse(localStorage.getItem("drfl-admin") || "[]"); } catch (e) { return []; }
+}
+function isAdmin() { return !!L && adminCodes().includes(L.code); }
+function rememberAdmin(code) {
+  const a = adminCodes();
+  if (!a.includes(code)) a.push(code);
+  localStorage.setItem("drfl-admin", JSON.stringify(a));
+}
+
+async function fetchLeague(code) {
+  if (db) {
+    try {
+      const snap = await db.collection("leagues").doc(code).get();
+      return snap.exists ? snap.data().data : null;
+    } catch (e) { toast("Couldn't reach the league. Check your connection."); return null; }
+  }
+  try { return JSON.parse(localStorage.getItem("drfl:" + code)); } catch (e) { return null; }
+}
+
+async function saveLeague() {
+  const json = JSON.stringify(L);
+  lastSaved = json;
+  if (db) {
+    try {
+      await db.collection("leagues").doc(L.code).set({ data: JSON.parse(json), updated_at: new Date().toISOString() });
+    } catch (e) { toast("Couldn't save. Check your connection."); }
+  } else {
+    localStorage.setItem("drfl:" + L.code, json);
+  }
+}
+
+function commit() { saveLeague(); render(); }
+
+function subscribe(code) {
+  if (!db) return;
+  if (unsub) unsub();
+  unsub = db.collection("leagues").doc(code).onSnapshot(snap => {
+    if (!snap.exists || snap.metadata.hasPendingWrites) return;
+    const d = snap.data().data;
+    if (!d || JSON.stringify(d) === lastSaved) return;
+    L = d;
+    render();
+  }, () => toast("Lost connection to the league."));
+}
+
+function setUrl(code) {
+  const url = new URL(location.href);
+  if (code) url.searchParams.set("league", code); else url.searchParams.delete("league");
+  history.replaceState(null, "", url.toString());
+}
+
+function shareLink() {
+  const url = new URL(location.href);
+  url.search = "?league=" + L.code;
+  return url.toString();
+}
+
+/* ---------- Season rules ---------- */
+
+function queenPts(qid) {
+  const q = L.queens.find(x => x.id === qid);
+  return L.events
+    .filter(e => e.queen === qid && (!q || active(q, e.episode)))
+    .reduce((s, e) => s + EVENTS[e.type].pts, 0);
+}
+function owned(pid) { return L.queens.filter(q => q.owner === pid).length; }
+function claimedCount() { return L.queens.filter(q => q.owner).length; }
+function maxEp() { return L.events.reduce((m, e) => Math.max(m, e.episode), 0); }
+function queenName(id) { const q = L.queens.find(x => x.id === id); return q ? q.name : "(removed)"; }
+
+/* Elimination dates come from the weekly episode info. */
+function elimDates(q) {
+  let elimEp = null, backEp = null;
+  Object.entries(L.info || {}).forEach(([ep, info]) => {
+    if (info.elim === q.id) elimEp = Number(ep);
+    if (info.back === q.id) backEp = Number(ep);
+  });
+  return { elimEp, backEp };
+}
+/* A queen is in the game for an episode unless she was eliminated before it and hasn't returned. */
+function active(q, ep) {
+  const { elimEp, backEp } = elimDates(q);
+  if (!elimEp || ep <= elimEp) return true;
+  return !!(backEp && ep >= backEp);
+}
+function isOut(q) {
+  const { elimEp, backEp } = elimDates(q);
+  return !!elimEp && !backEp && maxEp() > elimEp;
+}
+/* Unused picks earn a bonus once the season starts. */
+function bonus(pid) {
+  if (L.phase === "register" || L.phase === "draft") return 0;
+  return Math.max(0, L.picks - owned(pid)) * BONUS_PER_PICK;
+}
+function playerPts(pid) {
+  return L.queens.filter(q => q.owner === pid).reduce((s, q) => s + queenPts(q.id), 0) + bonus(pid);
+}
+
+/* ---------- Parsing pasted contestants ---------- */
+
+function parseQueens(text) {
+  const links = [];
+  const re = /\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
+  let m;
+  while ((m = re.exec(text))) links.push({ text: m[1].trim(), href: m[2] });
+  const wiki = links.filter(l => /fandom\.com\/wiki\//.test(l.href));
+  const out = [];
+  const seen = new Set();
+  wiki.forEach(l => {
+    const k = l.text.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    const slug = l.text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    out.push({ name: l.text, url: l.href, photo: "photos/" + slug + ".jpg" });
+  });
+  if (!out.length) {
+    const seenPlain = new Set();
+    text.split(/\r?\n/).forEach(line => {
+      const cell = line.split(/\t|\|/)[0].trim();
+      if (!cell || /^(name|queen|contestant)$/i.test(cell)) return;
+      if (/^[A-Z]{2}$/.test(cell) || !/[a-z]/i.test(cell)) return;
+      if (seenPlain.has(cell.toLowerCase())) return;
+      seenPlain.add(cell.toLowerCase());
+      out.push({ name: cell, url: null, photo: null });
+    });
+  }
+  return out;
+}
+
+function qmark(q) {
+  return `<div class="qmark"><span>${esc(initials(q.name))}</span>${q.photo ? `<img src="${esc(q.photo)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</div>`;
+}
+function qphoto(q) {
+  return q.photo ? `<img src="${esc(q.photo)}" alt="" loading="lazy" onerror="this.remove()">` : "";
+}
+
+function emptyState(title, text, action = "") {
+  return `<div class="card empty"><b>${title}</b><p>${text}</p>${action}</div>`;
+}
+
+/* ---------- Home: create or join ---------- */
+
+function homeHTML() {
+  const mode = localMode()
+    ? `<div class="note">Running on this device only. To let friends join, add your Firebase settings to the page (see the setup steps).</div>`
+    : "";
+  return `
+  <section class="hero"><div class="hero-inner"><div>
+    <div class="eyebrow">Drag Race</div>
+    <h1>Fantasy League</h1>
+    <p class="sub">Start a league, invite your friends, draft your queens.</p>
+  </div></div></section>
+  <div class="wrap" style="margin-top:24px">
+    ${mode}
+    <div class="grid2">
+      <div class="card">
+        <h2>Start a league</h2>
+        <p class="sub-t">You'll get a join code to send your friends.</p>
+        <label>League name</label>
+        <input id="lname" placeholder="The Tuesday Night Tuck Crew" style="margin-bottom:14px">
+        <div class="form-row" style="margin-bottom:14px">
+          <div class="field"><label>Season</label><input id="lseason" placeholder="Season 19"></div>
+          <div class="field small"><label>Players</label><input id="lplayers" type="number" min="2" placeholder="4"></div>
+        </div>
+        <label>Contestants (paste the wiki table)</label>
+        <textarea id="lqueens" placeholder="Paste the cast here"></textarea>
+        <p id="qcount" class="small muted" style="margin:8px 0 14px">Paste the cast. Names are picked out automatically.</p>
+        <button class="btn btn-primary" data-act="createLeague">Create league</button>
+      </div>
+      <div class="card">
+        <h2>Join a league</h2>
+        <p class="sub-t">Enter the join code your organizer sent you.</p>
+        <div class="form-row">
+          <div class="field"><label>Join code</label><input id="joinCode" placeholder="ABC123" style="text-transform:uppercase"></div>
+          <div><button class="btn btn-primary" data-act="joinCode">Join</button></div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+async function createLeague() {
+  const name = ($("#lname").value.trim()) || "Drag Race Fantasy League";
+  const season = ($("#lseason").value.trim()) || "Season";
+  const playerCount = parseInt($("#lplayers").value, 10);
+  const names = parseQueens($("#lqueens").value);
+  if (!(playerCount >= 2)) { toast("Enter how many players (at least 2)."); return; }
+  if (names.length < playerCount) { toast(`Need at least ${playerCount} contestants.`); return; }
+  const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+  L = {
+    code, name, season, playerCount,
+    picks: Math.floor(names.length / playerCount),
+    phase: "register",
+    queens: names.map(x => ({ id: uid(), name: x.name, url: x.url, photo: x.photo, owner: null, pickNo: null })),
+    players: [], events: [], info: {}
+  };
+  rememberAdmin(code);
+  setUrl(code);
+  view = "players";
+  await saveLeague();
+  subscribe(code);
+  render();
+  toast(`League created. Join code: ${code}`);
+}
+
+async function joinCode() {
+  const code = ($("#joinCode").value.trim() || "").toUpperCase();
+  if (!code) { toast("Enter a join code."); return; }
+  const data = await fetchLeague(code);
+  if (!data) { toast("No league with that code."); return; }
+  L = data;
+  setUrl(code);
+  subscribe(code);
+  view = "board";
+  render();
+}
+
+/* ---------- Layout ---------- */
+
+function phaseLabel() {
+  return { register: "Registration open", draft: "Draft", season: "Season on" }[L.phase] || "";
+}
+
+function tabs() {
+  const players = L.phase === "register" ? "Players" : L.phase === "draft" ? "Draft" : "Roster";
+  return { board: "Board", players, episodes: "Episodes", rules: "Rules & Share" };
+}
+
+const VIEWS = {
+  board: () => boardHTML(),
+  players: () => playersHTML(),
+  episodes: () => episodesHTML(),
+  rules: () => rulesHTML()
+};
+
+function render() {
+  const app = $("#app");
+  if (!L) { app.innerHTML = homeHTML(); return; }
+  if (!VIEWS[view]) view = "board";
+  const ranked = L.players.map(p => ({ p, pts: playerPts(p.id) })).sort((a, b) => b.pts - a.pts);
+  const leader = ranked.length && ranked[0].pts !== 0 ? ranked[0] : null;
+  const ep = maxEp();
+  const t = tabs();
+  app.innerHTML = `
+    <section class="hero"><div class="hero-inner">
+      <div>
+        <div class="eyebrow">${esc(L.season)} · ${esc(phaseLabel())}${ep ? " · Episode " + ep : ""}</div>
+        <h1>${esc(L.name)}</h1>
+        <p class="sub">Join code <span class="code">${esc(L.code)}</span> · ${L.players.length}/${L.playerCount} players · ${L.picks} picks each</p>
+      </div>
+      ${leader ? `<div class="crown"><div class="lbl">👑 Leader</div><div class="who">${esc(leader.p.name)}</div><div class="big">${leader.pts} <span style="font-size:.9rem;font-weight:800;opacity:.85">pts</span></div></div>` : ""}
+    </div></section>
+    <div class="wrap">
+      <nav class="tabs">${Object.keys(t).map(k =>
+        `<button class="tab ${view === k ? "active" : ""}" data-act="tab" data-tab="${k}">${t[k]}</button>`).join("")}</nav>
+      ${VIEWS[view]()}
+    </div>`;
+  const nav = document.querySelector(".tabs");
+  if (nav) document.documentElement.style.setProperty("--navh", nav.offsetHeight + "px");
+}
+
+/* ---------- Board ---------- */
+
+function boardHTML() {
+  if (!L.players.length) {
+    return emptyState("No players yet", "Share the join code so friends can register.",
+      `<button class="btn btn-ghost" data-act="tab" data-tab="rules">Get the share link</button>`);
+  }
+  const ranked = L.players.map(p => ({ p, pts: playerPts(p.id) })).sort((a, b) => b.pts - a.pts);
+  const top = ranked.slice(0, 3);
+  const medals = ["🥇", "🥈", "🥉"];
+  const order = [1, 0, 2].filter(i => top[i]);
+  const podium = `<div class="podium">${order.map(i => `<div class="pod ${i === 0 ? "pod-1" : ""}">
+      <div class="medal">${medals[i]}</div>
+      <div class="avatar">${esc(initials(top[i].p.name))}</div>
+      <div class="name">${esc(top[i].p.name)}</div>
+      <div class="score-big ${ptsClass(top[i].pts)}" style="text-align:center;min-width:0">${top[i].pts}</div>
+      <div class="lbl">points</div></div>`).join("")}</div>`;
+
+  const leader = Math.max(1, ranked[0].pts);
+  const latest = maxEp();
+  const rows = ranked.map((r, i) => {
+    const w = Math.max(3, Math.round(Math.max(0, r.pts) / leader * 100));
+    const chips = L.queens.filter(q => q.owner === r.p.id).map(q => {
+      const out = isOut(q);
+      return `<span class="chip ${out ? "out" : ptsClass(queenPts(q.id))}">${esc(q.name)} <b>${fmt(queenPts(q.id))}</b></span>`;
+    }).join("") || `<span class="muted small">No queens yet</span>`;
+    const b = bonus(r.p.id);
+    return `<div class="rank-row">
+      <div class="pos-num">${i + 1}</div>
+      <div class="avatar">${esc(initials(r.p.name))}</div>
+      <div class="grow">
+        <div class="rr-top"><span class="name">${esc(r.p.name)}</span>
+          ${b ? `<span class="chip pos">Unused picks +${b}</span>` : ""}</div>
+        <div class="bar"><span style="width:${w}%"></span></div>
+        <div class="chips">${chips}</div>
+      </div>
+      <div class="score-big ${ptsClass(r.pts)}">${r.pts}</div>
+    </div>`;
+  }).join("");
+
+  return `${podium}
+    <div class="card"><div class="head-row"><div><h2>Power rankings</h2><p class="sub-t" style="margin:0">Unused picks earn +${BONUS_PER_PICK} each once the season starts.</p></div></div>${rows}</div>`;
+}
+
+/* ---------- Players / Draft / Roster ---------- */
+
+function playersHTML() {
+  if (L.phase === "register") return registerHTML();
+  if (L.phase === "draft") return draftHTML();
+  return rosterHTML();
+}
+
+function registerHTML() {
+  const full = L.players.length >= L.playerCount;
+  const list = L.players.length
+    ? L.players.map(p => `<div class="rank-row"><div class="avatar">${esc(initials(p.name))}</div><div class="grow name">${esc(p.name)}</div></div>`).join("")
+    : `<p class="muted">Nobody has joined yet.</p>`;
+  const admin = isAdmin()
+    ? `<div class="card"><h2>Organizer</h2>
+         <p class="sub-t">${full ? "Everyone is in. Start the draft when you're ready." : `Waiting for ${L.playerCount - L.players.length} more player(s).`}</p>
+         <button class="btn btn-primary" data-act="startDraft" ${full ? "" : "disabled"}>Start the draft</button></div>`
+    : "";
+  return `
+    <div class="card">
+      <div class="head-row"><div><h2>Players</h2><p class="sub-t" style="margin:0">${L.players.length} of ${L.playerCount} joined. Add your name to join.</p></div></div>
+      <div class="add-row" style="margin:14px 0">
+        <input id="newPlayer" placeholder="${full ? "The league is full" : "Your name"}" ${full ? "disabled" : ""}>
+        <button class="btn btn-primary" data-act="addPlayer" ${full ? "disabled" : ""}>Join</button>
+      </div>
+      ${list}
+    </div>
+    ${admin}`;
+}
+
+function draftHTML() {
+  const total = claimedCount();
+  const capacity = Math.min(L.queens.length, L.players.length * L.picks);
+  const admin = isAdmin();
+  const banner = total >= capacity
+    ? `<div class="clock done"><div class="grow"><div class="eyebrow">Draft complete</div><div class="who">${admin ? "Ready to start the season?" : "Waiting for the organizer to start the season."}</div></div>
+         ${admin ? `<button class="btn btn-primary" data-act="startSeason">Start the season</button>` : ""}</div>`
+    : `<div class="clock"><div class="grow">
+         <div class="eyebrow">${total} of ${capacity} drafted · up to ${L.picks} each</div>
+         <div class="who">${selectedQ ? "Now tap a player" : "Drag a queen onto a player"}</div>
+         <div class="muted small">On a phone, tap a queen and then tap a player. You can take fewer than ${L.picks}; unused picks earn +${BONUS_PER_PICK} each.</div></div>
+         ${admin ? `<button class="btn btn-ghost" data-act="startSeason">Lock draft &amp; start season</button>` : ""}</div>`;
+  const cols = L.players.map(p => {
+    const mine = L.queens.filter(q => q.owner === p.id);
+    const isFull = mine.length >= L.picks;
+    const slots = mine.map(q => `<div class="mini" title="${esc(q.name)}">${qphoto(q)}<span class="mini-name">${esc(q.name)}</span>
+        <button class="mini-x" title="Send back to pool" data-act="unassign" data-id="${q.id}">×</button></div>`).join("");
+    const ghosts = Array.from({ length: Math.max(0, L.picks - mine.length) }, () => `<div class="mini ghost">+</div>`).join("");
+    const ready = selectedQ && !isFull;
+    return `<div class="pcol ${isFull ? "full" : ""} ${ready ? "ready" : ""}" data-pid="${p.id}" data-act="colTap" data-id="${p.id}">
+      <div class="pcol-head"><div class="avatar">${esc(initials(p.name))}</div>
+        <div class="grow"><div class="name">${esc(p.name)}</div><div class="muted small">${mine.length}/${L.picks}${isFull ? " · full" : ""}</div></div></div>
+      <div class="slots">${slots}${ghosts}</div></div>`;
+  }).join("");
+  const pool = L.queens.filter(q => !q.owner).map(q => {
+    const wiki = q.url ? `<a class="wk" href="${esc(q.url)}" target="_blank" rel="noopener">Wiki ↗</a>` : "";
+    return `<div class="tile ${selectedQ === q.id ? "sel" : ""}" draggable="true" data-qid="${q.id}" data-act="selectQ" data-id="${q.id}">
+      <span class="ini">${esc(initials(q.name))}</span>${qphoto(q)}${wiki}
+      <div class="ov"><div class="tname">${esc(q.name)}</div></div></div>`;
+  }).join("");
+  const addForm = L.players.length < L.playerCount
+    ? `<div class="card"><div class="add-row"><input id="newPlayer" placeholder="Add a player"><button class="btn btn-primary" data-act="addPlayer">Join</button></div></div>` : "";
+  return `${banner}
+    <div class="drop-zone"><div class="pcols">${cols || `<div class="muted">No players yet.</div>`}</div></div>
+    <div class="head-row" style="margin-bottom:12px"><h2 style="margin:0">Queen pool</h2><span class="muted small">${L.queens.length - total} left</span></div>
+    <div class="tiles">${pool || `<div class="muted small">Everyone is drafted.</div>`}</div>
+    ${addForm}`;
+}
+
+function rosterHTML() {
+  const cols = L.players.map(p => {
+    const mine = L.queens.filter(q => q.owner === p.id);
+    const b = bonus(p.id);
+    const slots = mine.map(q => {
+      const pts = queenPts(q.id);
+      return `<div class="mini ${isOut(q) ? "out" : ""}" title="${esc(q.name)}">${qphoto(q)}<span class="mini-name">${esc(q.name)} <b class="${ptsClass(pts)}">${fmt(pts)}</b></span></div>`;
+    }).join("");
+    return `<div class="pcol static"><div class="pcol-head"><div class="avatar">${esc(initials(p.name))}</div>
+      <div class="grow"><div class="name">${esc(p.name)}</div><div class="muted small">${mine.length}/${L.picks}${b ? ` · +${b} bonus` : ""}</div></div>
+      <div class="pts ${ptsClass(playerPts(p.id))}">${playerPts(p.id)}</div></div>
+      <div class="slots">${slots || `<span class="muted small">No queens</span>`}</div></div>`;
+  }).join("");
+  return `<div class="card" style="padding:14px"><div class="pcols" style="overflow:visible;grid-auto-flow:row;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${cols}</div></div>`;
+}
+
+/* ---------- Episodes ---------- */
+
+function episodesHTML() {
+  if (L.phase !== "season") {
+    return emptyState("Episodes start with the season", "Once the draft is locked and the season starts, results are logged here.",
+      isAdmin() && L.phase === "draft" ? `<button class="btn btn-primary" data-act="startSeason">Lock draft &amp; start season</button>` : "");
+  }
+  if (curEp === null) curEp = Math.max(1, maxEp());
+  const lastLogged = Math.max(1, maxEp());
+  const info = (L.info && L.info[curEp]) || {};
+  const isFinale = (L.finales || []).includes(curEp);
+  const types = isFinale ? [...MAIN_TYPES, ...FINALE_TYPES] : MAIN_TYPES;
+  const stillIn = L.queens.filter(q => active(q, curEp));
+  const elimOpts = stillIn.map(q => `<option value="${q.id}" ${info.elim === q.id ? "selected" : ""}>${esc(q.name)}</option>`).join("");
+  const outQs = L.queens.filter(q => elimDates(q).elimEp && !elimDates(q).backEp && elimDates(q).elimEp < curEp);
+  const backOpts = outQs.map(q => `<option value="${q.id}" ${info.back === q.id ? "selected" : ""}>${esc(q.name)}</option>`).join("");
+
+  const header = `
+    <div class="card">
+      <div class="ep-nav">
+        <button class="round-btn" data-act="epPrev" ${curEp <= 1 ? "disabled" : ""}>‹</button>
+        <div><div class="eyebrow muted">Episode</div><div class="ep-num">${curEp}</div></div>
+        <button class="round-btn" data-act="epNext" ${curEp > lastLogged ? "disabled" : ""}>›</button>
+        <div style="margin-left:auto"><label class="switch"><input type="checkbox" data-act="finale" ${isFinale ? "checked" : ""}> Finale episode</label></div>
+      </div>
+      <div class="elim-row" style="margin-top:18px">
+        <div><label>Eliminated this week</label>
+          <select data-act="setElim"><option value="">Not set</option><option value="none" ${info.elim === "none" ? "selected" : ""}>No elimination this week</option>${elimOpts}</select></div>
+        <div><label>Brought back this week</label>
+          <select data-act="setBack"><option value="">Nobody</option>${backOpts}</select></div>
+      </div>
+      <p class="sub-t" style="margin:12px 0 0">Tap a result to turn it on. Tap again to undo. Eliminated queens keep earned points but can't earn new ones.</p>
+    </div>`;
+
+  const cards = L.queens.map(q => {
+    const evs = L.events.filter(e => e.queen === q.id && e.episode === curEp);
+    const epPts = evs.reduce((s, e) => s + EVENTS[e.type].pts, 0);
+    const owner = L.players.find(p => p.id === q.owner);
+    const inGame = active(q, curEp);
+    const btns = inGame ? types.map(t => {
+      const on = evs.some(e => e.type === t);
+      const cls = ["ev-btn", on ? "on" : "", EVENTS[t].pts < 0 ? "neg" : "", t === "winner" ? "gold" : ""].join(" ");
+      return `<button class="${cls}" data-act="toggleEv" data-q="${q.id}" data-type="${t}">${EVENTS[t].short}</button>`;
+    }).join("") : `<span class="muted small">Out of the competition</span>`;
+    return `<div class="ecard ${evs.length ? "hit" : ""} ${inGame ? "" : "out"}">
+      <div class="ecard-top"><div class="grow"><div class="name">${esc(q.name)}</div>
+        <div class="muted small">${owner ? esc(owner.name) : "Unclaimed"}</div></div>
+        <div class="pts ${ptsClass(epPts)}">${fmt(epPts)}</div></div>
+      <div class="ev-btns">${btns}</div></div>`;
+  }).join("");
+
+  return `${header}<div class="ecards">${cards}</div>
+    <p class="legend">Win ${fmt(10)} · High ${fmt(4)} · Mini ${fmt(3)} · Lip sync ${fmt(5)} · Low ${fmt(-2)} · Bottom ${fmt(-4)}${isFinale ? " · Runner-up +15 · Winner +25" : ""}</p>`;
+}
+
+/* ---------- Rules & share ---------- */
+
+function rulesHTML() {
+  const rules = Object.values(EVENTS).map(v => `<div class="rule"><span>${esc(v.label)}</span><b class="${ptsClass(v.pts)}">${fmt(v.pts)}</b></div>`).join("");
+  const admin = isAdmin();
+  return `
+  <div class="card">
+    <h2>Invite friends</h2>
+    <p class="sub-t">Send them this link. They enter their name to join.</p>
+    <input id="shareLink" readonly value="${esc(shareLink())}" onclick="this.select()">
+    <p class="sub-t" style="margin:10px 0 0">Join code: <span class="code">${esc(L.code)}</span></p>
+  </div>
+  <div class="card">
+    <h2>Scoring</h2>
+    <p class="sub-t">Unused picks: +${BONUS_PER_PICK} each once the season starts.</p>
+    <div class="rules">${rules}</div>
+  </div>
+  <div class="card">
+    <h2>Export</h2>
+    <button class="btn btn-ghost" data-act="export">Show export text</button>
+    <div id="exportBox" class="hidden" style="margin-top:12px"><textarea id="exportText" readonly></textarea></div>
+  </div>
+  ${admin ? `<div class="card"><h2>Organizer</h2><p class="sub-t">Deleting removes the league for everyone.</p>
+    <button class="btn btn-danger" data-act="deleteLeague">Delete league</button></div>` : ""}`;
+}
+
+/* ---------- Actions ---------- */
+
+function addPlayer() {
+  const name = $("#newPlayer").value.trim();
+  if (!name) { toast("Type your name first."); return; }
+  if (L.players.length >= L.playerCount) { toast("The league is full."); return; }
+  if (L.players.some(p => p.name.toLowerCase() === name.toLowerCase())) { toast("That name is taken."); return; }
+  L.players.push({ id: uid(), name });
+  commit();
+  toast(`${name} joined`);
+}
+
+function startDraft() {
+  if (L.players.length < L.playerCount) return;
+  L.phase = "draft";
+  view = "players";
+  commit();
+  toast("Draft is open.");
+}
+
+function startSeason() {
+  if (!isAdmin()) return;
+  const unused = L.players.reduce((s, p) => s + Math.max(0, L.picks - owned(p.id)), 0);
+  if (!confirm(`Lock the draft and start the season?${unused ? ` ${unused} unused pick(s) will earn bonus points.` : ""}`)) return;
+  L.phase = "season";
+  view = "episodes";
+  commit();
+  toast("Season started.");
+}
+
+function assignQueen(qid, pid) {
+  if (L.phase !== "draft") return;
+  const q = L.queens.find(x => x.id === qid);
+  const p = L.players.find(x => x.id === pid);
+  if (!q || !p || q.owner) return;
+  if (owned(pid) >= L.picks) { toast(`${p.name} already has ${L.picks} queens`); return; }
+  q.owner = pid;
+  q.pickNo = claimedCount();
+  selectedQ = null;
+  commit();
+  toast(`${p.name} drafted ${q.name}`);
+}
+
+function unassignQueen(qid) {
+  if (L.phase !== "draft") return;
+  const q = L.queens.find(x => x.id === qid);
+  if (!q) return;
+  q.owner = null;
+  q.pickNo = null;
+  commit();
+}
+
+function toggleEvent(qid, type) {
+  const q = L.queens.find(x => x.id === qid);
+  if (!q || !active(q, curEp)) { toast("That queen is out of the competition."); return; }
+  const idx = L.events.findIndex(e => e.queen === qid && e.episode === curEp && e.type === type);
+  if (idx >= 0) {
+    L.events.splice(idx, 1);
+    commit();
+    toast(`Removed ${EVENTS[type].short} from ${q.name}`);
+  } else {
+    L.events.push({ id: uid(), queen: qid, type, episode: curEp, at: Date.now() });
+    commit();
+    toast(`${fmt(EVENTS[type].pts)}  ${q.name} · ${EVENTS[type].label}`);
+  }
+}
+
+function setInfo(key, value) {
+  L.info = L.info || {};
+  const cur = L.info[curEp] || {};
+  if (key === "elim") {
+    if (value === "" ) delete cur.elim; else cur.elim = value;
+  } else {
+    if (value === "") delete cur.back; else cur.back = value;
+  }
+  L.info[curEp] = cur;
+  commit();
+}
+
+function deleteLeague() {
+  if (!confirm("Delete this league for everyone? This can't be undone.")) return;
+  const code = L.code;
+  (async () => {
+    if (db) await db.collection("leagues").doc(code).delete();
+    else localStorage.removeItem("drfl:" + code);
+    L = null;
+    setUrl(null);
+    render();
+    toast("League deleted.");
+  })();
+}
+
+/* ---------- Events ---------- */
+
+document.addEventListener("click", e => {
+  if (e.target.closest("a")) return;
+  const el = e.target.closest("[data-act]");
+  if (!el || el.disabled) return;
+  const id = el.dataset.id;
+  switch (el.dataset.act) {
+    case "createLeague": createLeague(); break;
+    case "joinCode": joinCode(); break;
+    case "tab": view = el.dataset.tab; render(); break;
+    case "addPlayer": addPlayer(); break;
+    case "startDraft": startDraft(); break;
+    case "startSeason": startSeason(); break;
+    case "selectQ": selectedQ = selectedQ === id ? null : id; render(); break;
+    case "colTap": if (selectedQ) assignQueen(selectedQ, id); break;
+    case "unassign": unassignQueen(id); break;
+    case "undoPick": {
+      const taken = L.queens.filter(q => q.owner);
+      if (!taken.length) break;
+      const last = taken.reduce((a, b) => (b.pickNo > a.pickNo ? b : a));
+      last.owner = null; last.pickNo = null;
+      commit(); toast(`Undid ${last.name}`); break;
+    }
+    case "epPrev": curEp = Math.max(1, curEp - 1); render(); break;
+    case "epNext": curEp = curEp + 1; render(); break;
+    case "toggleEv": toggleEvent(el.dataset.q, el.dataset.type); break;
+    case "export":
+      $("#exportText").value = JSON.stringify(L);
+      $("#exportBox").classList.remove("hidden");
+      $("#exportText").select();
+      break;
+    case "deleteLeague": deleteLeague(); break;
+  }
+});
+
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.dataset.act === "finale") {
+    L.finales = L.finales || [];
+    const i = L.finales.indexOf(curEp);
+    if (el.checked && i < 0) L.finales.push(curEp);
+    if (!el.checked && i >= 0) L.finales.splice(i, 1);
+    commit();
+  } else if (el.dataset.act === "setElim") {
+    setInfo("elim", el.value);
+  } else if (el.dataset.act === "setBack") {
+    setInfo("back", el.value);
+  }
+});
+
+document.addEventListener("input", e => {
+  if (e.target.id !== "lqueens") return;
+  const n = parseQueens(e.target.value).length;
+  const hint = $("#qcount");
+  if (hint) hint.textContent = n ? `${n} contestant${n === 1 ? "" : "s"} found` : "Paste the cast. Names are picked out automatically.";
+});
+
+document.addEventListener("paste", e => {
+  if (e.target.id !== "lqueens") return;
+  const html = e.clipboardData && e.clipboardData.getData("text/html");
+  if (!html) return;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const links = [...doc.querySelectorAll("a[href*='fandom.com/wiki/']")];
+  if (!links.length) return;
+  e.preventDefault();
+  const ta = e.target;
+  ta.setRangeText(links.map(a => `[${a.textContent.trim()}](${a.href})`).join("\n"), ta.selectionStart, ta.selectionEnd, "end");
+  ta.dispatchEvent(new Event("input", { bubbles: true }));
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  if (e.target.id === "newPlayer") addPlayer();
+  if (e.target.id === "joinCode") joinCode();
+});
+
+/* Drag a queen tile onto a player's box */
+document.addEventListener("dragstart", e => {
+  const t = e.target.closest && e.target.closest("[data-qid]");
+  if (!t || L.phase !== "draft") return;
+  e.dataTransfer.setData("text/plain", t.dataset.qid);
+  e.dataTransfer.effectAllowed = "move";
+  t.classList.add("dragging");
+});
+document.addEventListener("dragend", () => document.querySelectorAll(".dragging").forEach(x => x.classList.remove("dragging")));
+document.addEventListener("dragover", e => {
+  const col = e.target.closest && e.target.closest(".pcol");
+  if (!col || col.classList.contains("full")) return;
+  e.preventDefault();
+  col.classList.add("over");
+});
+document.addEventListener("dragleave", e => {
+  const col = e.target.closest && e.target.closest(".pcol");
+  if (col && !col.contains(e.relatedTarget)) col.classList.remove("over");
+});
+document.addEventListener("drop", e => {
+  const col = e.target.closest && e.target.closest(".pcol");
+  if (!col) return;
+  e.preventDefault();
+  col.classList.remove("over");
+  assignQueen(e.dataTransfer.getData("text/plain"), col.dataset.pid);
+});
+
+/* ---------- Start ---------- */
+
+async function init() {
+  if (CONFIG.FIREBASE.projectId && window.firebase) {
+    firebase.initializeApp(CONFIG.FIREBASE);
+    db = firebase.firestore();
+  }
+  const code = (new URLSearchParams(location.search).get("league") || "").toUpperCase();
+  if (code) {
+    L = await fetchLeague(code);
+    if (L) { view = "board"; subscribe(code); }
+    else { toast("That league wasn't found."); setUrl(null); }
+  }
+  render();
+}
+init();
+</script>
+</body>
+</html>

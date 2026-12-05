@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Friends-game model: anyone with a league code can read and change that league.
+    match /leagues/{code} {
+      allow read, create, update, delete: if true;
+    }
+  }
+}
